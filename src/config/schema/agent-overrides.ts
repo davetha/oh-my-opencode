@@ -1,9 +1,11 @@
 import { z } from "zod"
 import { AgentPermissionSchema } from "./internal/permission"
+import { FallbackModelEntrySchema } from "./fallback-model-entry"
 
 export const AgentOverrideConfigSchema = z.object({
   /** @deprecated Use `category` instead. Model is inherited from category defaults. */
   model: z.string().optional(),
+  models: z.array(FallbackModelEntrySchema).min(1).optional(),
   variant: z.string().optional(),
   /** Category name to inherit model and other settings from CategoryConfig */
   category: z.string().optional(),

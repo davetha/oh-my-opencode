@@ -838,3 +838,159 @@ describe("skills schema", () => {
     expect(result.success).toBe(true)
   })
 })
+
+describe("AgentOverrideConfigSchema - models array (provider failover)", () => {
+  test("accepts models array with single entry", () => {
+    // #given
+    const config = { models: [{ model: "opencode/claude-opus-4-6" }] }
+
+    // #when
+    const result = AgentOverrideConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.models).toEqual([{ model: "opencode/claude-opus-4-6" }])
+    }
+  })
+
+  test("accepts models array with multiple entries", () => {
+    // #given
+    const config = {
+      models: [
+        { model: "google/gemini-pro", variant: "max", thinking: { type: "enabled", budgetTokens: 32000 } },
+        { model: "opencode/claude-opus-4-6" },
+        { model: "anthropic/claude-opus-4-6" },
+      ],
+    }
+
+    // #when
+    const result = AgentOverrideConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.models).toHaveLength(3)
+      expect(result.data.models?.[0].model).toBe("google/gemini-pro")
+      expect(result.data.models?.[1].model).toBe("opencode/claude-opus-4-6")
+      expect(result.data.models?.[2].model).toBe("anthropic/claude-opus-4-6")
+    }
+  })
+
+  test("backward compat: single model string still validates", () => {
+    // #given
+    const config = { model: "opencode/claude-opus-4-6" }
+
+    // #when
+    const result = AgentOverrideConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.model).toBe("opencode/claude-opus-4-6")
+      expect(result.data.models).toBeUndefined()
+    }
+  })
+
+  test("rejects empty models array (min 1)", () => {
+    // #given
+    const config = { models: [] }
+
+    // #when
+    const result = AgentOverrideConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(false)
+  })
+
+  test("accepts config with neither model nor models (both optional)", () => {
+    // #given
+    const config = { temperature: 0.5 }
+
+    // #when
+    const result = AgentOverrideConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.model).toBeUndefined()
+      expect(result.data.models).toBeUndefined()
+    }
+  })
+})
+
+describe("CategoryConfigSchema - models array (provider failover)", () => {
+  test("accepts models array with single entry", () => {
+    // #given
+    const config = { models: [{ model: "opencode/claude-opus-4-6" }] }
+
+    // #when
+    const result = CategoryConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.models).toEqual([{ model: "opencode/claude-opus-4-6" }])
+    }
+  })
+
+  test("accepts models array with multiple entries", () => {
+    // #given
+    const config = {
+      models: [
+        { model: "google/gemini-pro", variant: "max" },
+        { model: "opencode/claude-opus-4-6" },
+      ],
+    }
+
+    // #when
+    const result = CategoryConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.models).toHaveLength(2)
+    }
+  })
+
+  test("rejects empty models array (min 1)", () => {
+    // #given
+    const config = { models: [] }
+
+    // #when
+    const result = CategoryConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(false)
+  })
+
+  test("accepts config with neither model nor models (both optional)", () => {
+    // #given
+    const config = { temperature: 0.7 }
+
+    // #when
+    const result = CategoryConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.model).toBeUndefined()
+      expect(result.data.models).toBeUndefined()
+    }
+  })
+
+  test("backward compat: single model string still validates", () => {
+    // #given
+    const config = { model: "openai/gpt-5.2", variant: "high" }
+
+    // #when
+    const result = CategoryConfigSchema.safeParse(config)
+
+    // #then
+    expect(result.success).toBe(true)
+    if (result.success) {
+      expect(result.data.model).toBe("openai/gpt-5.2")
+      expect(result.data.models).toBeUndefined()
+    }
+  })
+})
