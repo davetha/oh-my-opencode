@@ -1,8 +1,8 @@
 export type ErrorClassification =
-  | { action: "failover"; reason: "quota_exhausted" }
+  | { action: "failover"; reason: "quota_exhausted" | "provider_error" }
   | { action: "retry"; reason: "rate_limit"; retryAfterMs: number }
   | { action: "retry"; reason: "server_error"; retryAfterMs: number }
-  | { action: "skip"; reason: "context_window" | "auth_error" | "abort" | "unknown" }
+  | { action: "skip"; reason: "context_window" | "abort" }
 
 const TOKEN_LIMIT_KEYWORDS = [
   "prompt is too long",
@@ -107,17 +107,11 @@ export function classifyError(err: unknown): ErrorClassification {
     return { action: "skip", reason: "context_window" }
   }
 
-  // Check billing/quota text BEFORE status codes — a 401 "no payment method"
-  // is a billing error (should failover), not a true auth error (should skip)
   if (combined && isQuotaText(combined)) {
     return { action: "failover", reason: "quota_exhausted" }
   }
 
   const status = extractStatus(err)
-
-  if (status === 401 || status === 403) {
-    return { action: "skip", reason: "auth_error" }
-  }
 
   if (status === 429) {
     const retryAfterMs = extractRetryAfterMs(err) ?? 1000
@@ -128,5 +122,5 @@ export function classifyError(err: unknown): ErrorClassification {
     return { action: "retry", reason: "server_error", retryAfterMs: 2000 }
   }
 
-  return { action: "skip", reason: "unknown" }
+  return { action: "failover", reason: "provider_error" }
 }

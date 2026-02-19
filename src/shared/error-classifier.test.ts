@@ -76,17 +76,17 @@ describe("classifyError", () => {
     })
   })
 
-  it("classifies 401 auth error as skip/auth_error", () => {
+  it("classifies 401 auth error as failover/provider_error", () => {
     expect(classifyError(authError)).toEqual({
-      action: "skip",
-      reason: "auth_error",
+      action: "failover",
+      reason: "provider_error",
     })
   })
 
-  it("classifies 403 forbidden error as skip/auth_error", () => {
+  it("classifies 403 forbidden error as failover/provider_error", () => {
     expect(classifyError(forbiddenError)).toEqual({
-      action: "skip",
-      reason: "auth_error",
+      action: "failover",
+      reason: "provider_error",
     })
   })
 
@@ -121,10 +121,10 @@ describe("classifyError", () => {
     })
   })
 
-  it("classifies unknown error as skip/unknown", () => {
+  it("classifies unknown error as failover/provider_error", () => {
     expect(classifyError(unknownError)).toEqual({
-      action: "skip",
-      reason: "unknown",
+      action: "failover",
+      reason: "provider_error",
     })
   })
 
@@ -137,10 +137,10 @@ describe("classifyError", () => {
     })
   })
 
-  it("classifies null as skip/unknown", () => {
+  it("classifies null as failover/provider_error", () => {
     expect(classifyError(null)).toEqual({
-      action: "skip",
-      reason: "unknown",
+      action: "failover",
+      reason: "provider_error",
     })
   })
 
