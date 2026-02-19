@@ -8,6 +8,54 @@ type OpencodeClient = PluginInput["client"]
 
 const MAX_RETRIES_PER_PROVIDER = 3
 
+function showFailoverToast(
+	client: OpencodeClient,
+	fromModel: string,
+	toModel: string,
+	reason: string,
+): void {
+	client.tui
+		.showToast({
+			body: {
+				title: "Provider Failover",
+				message: `${fromModel} → ${toModel} (${reason})`,
+				variant: "warning" as const,
+				duration: 5000,
+			},
+		})
+		.catch(() => {})
+}
+
+function showRetryToast(
+	client: OpencodeClient,
+	model: string,
+	attempt: number,
+): void {
+	client.tui
+		.showToast({
+			body: {
+				title: "Rate Limited",
+				message: `Retrying ${model} (attempt ${attempt}/${MAX_RETRIES_PER_PROVIDER})`,
+				variant: "info" as const,
+				duration: 3000,
+			},
+		})
+		.catch(() => {})
+}
+
+function showExhaustedToast(client: OpencodeClient): void {
+	client.tui
+		.showToast({
+			body: {
+				title: "All Providers Exhausted",
+				message: "No more fallback models available",
+				variant: "error" as const,
+				duration: 8000,
+			},
+		})
+		.catch(() => {})
+}
+
 export async function executeFailover(
 	error: unknown,
 	config: FailoverConfig,
@@ -22,16 +70,17 @@ export async function executeFailover(
 
 	if (classification.action === "retry") {
 		if (state.retryCount >= MAX_RETRIES_PER_PROVIDER) {
-			// Exhausted retries on current provider — mark unhealthy and fall through to failover
 			const currentModel = config.models[state.activeModelIndex]?.model
 			if (currentModel) providerHealthManager.markUnhealthy(currentModel, "rate_limit_max_retries")
 		} else {
 			state.retryCount++
-			const delayMs = classification.retryAfterMs ?? 1000
-			await new Promise((resolve) => setTimeout(resolve, delayMs))
-
 			const currentEntry = config.models[state.activeModelIndex]
 			if (!currentEntry) return false
+
+			showRetryToast(client, currentEntry.model, state.retryCount)
+
+			const delayMs = classification.retryAfterMs ?? 1000
+			await new Promise((resolve) => setTimeout(resolve, delayMs))
 
 			const { providerID, modelID } = parseModelString(currentEntry.model)
 			state.isFailingOver = true
@@ -51,22 +100,27 @@ export async function executeFailover(
 		}
 	}
 
+	const fromModel = config.models[state.activeModelIndex]?.model ?? "unknown"
+
 	if (classification.action === "failover") {
 		const currentModel = config.models[state.activeModelIndex]?.model
 		if (currentModel) providerHealthManager.markUnhealthy(currentModel, "quota_exhausted")
 	}
 
-	// Find next healthy model
 	const currentModel = config.models[state.activeModelIndex]?.model ?? ""
 	const nextEntry = getFailoverTarget(currentModel, config.models, providerHealthManager)
 
 	if (!nextEntry) {
+		showExhaustedToast(client)
 		return false
 	}
 
 	const nextIndex = config.models.findIndex((e) => e.model === nextEntry.model)
 	state.activeModelIndex = nextIndex
 	state.retryCount = 0
+
+	const reason = classification.action === "failover" ? "quota exhausted" : "rate limit exceeded"
+	showFailoverToast(client, fromModel, nextEntry.model, reason)
 
 	const { providerID, modelID } = parseModelString(nextEntry.model)
 	state.isFailingOver = true
