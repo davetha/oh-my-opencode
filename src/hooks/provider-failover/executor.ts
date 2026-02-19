@@ -2,6 +2,7 @@ import type { PluginInput } from "@opencode-ai/plugin"
 import { classifyError } from "../../shared/error-classifier"
 import { getFailoverTarget, parseModelString } from "../../shared/failover-resolver"
 import { providerHealthManager } from "../../plugin-state"
+import { log } from "../../shared/logger"
 import type { FailoverSessionState, FailoverConfig } from "./types"
 
 type OpencodeClient = PluginInput["client"]
@@ -62,9 +63,13 @@ export async function executeFailover(
 	state: FailoverSessionState,
 	client: OpencodeClient,
 ): Promise<boolean> {
-	if (state.isFailingOver) return false
+	if (state.isFailingOver) {
+		log("[provider-failover] skipping — already failing over")
+		return false
+	}
 
 	const classification = classifyError(error)
+	log("[provider-failover] classified error", { action: classification.action, reason: (classification as { reason?: string }).reason })
 
 	if (classification.action === "skip") return false
 
@@ -78,6 +83,8 @@ export async function executeFailover(
 			if (!currentEntry) return false
 
 			showRetryToast(client, currentEntry.model, state.retryCount)
+
+			await client.session.abort({ path: { id: config.sessionID } }).catch(() => {})
 
 			const delayMs = classification.retryAfterMs ?? 1000
 			await new Promise((resolve) => setTimeout(resolve, delayMs))
@@ -101,14 +108,19 @@ export async function executeFailover(
 	}
 
 	const fromModel = config.models[state.activeModelIndex]?.model ?? "unknown"
+	log("[provider-failover] current model", { fromModel, activeIndex: state.activeModelIndex })
 
 	if (classification.action === "failover") {
 		const currentModel = config.models[state.activeModelIndex]?.model
-		if (currentModel) providerHealthManager.markUnhealthy(currentModel, "quota_exhausted")
+		if (currentModel) {
+			providerHealthManager.markUnhealthy(currentModel, "quota_exhausted")
+			log("[provider-failover] marked unhealthy", { model: currentModel })
+		}
 	}
 
 	const currentModel = config.models[state.activeModelIndex]?.model ?? ""
 	const nextEntry = getFailoverTarget(currentModel, config.models, providerHealthManager)
+	log("[provider-failover] next target", { nextModel: nextEntry?.model ?? "NONE" })
 
 	if (!nextEntry) {
 		showExhaustedToast(client)
@@ -123,6 +135,10 @@ export async function executeFailover(
 	showFailoverToast(client, fromModel, nextEntry.model, reason)
 
 	const { providerID, modelID } = parseModelString(nextEntry.model)
+	log("[provider-failover] aborting current session before failover", { sessionID: config.sessionID })
+	await client.session.abort({ path: { id: config.sessionID } }).catch(() => {})
+
+	log("[provider-failover] prompting with next model", { providerID, modelID, sessionID: config.sessionID })
 	state.isFailingOver = true
 	try {
 		await client.session.promptAsync({
@@ -133,6 +149,10 @@ export async function executeFailover(
 				parts: [{ type: "text" as const, text: "[provider failover - retrying with next model]" }],
 			},
 		})
+		log("[provider-failover] promptAsync succeeded")
+	} catch (promptErr) {
+		log("[provider-failover] promptAsync FAILED", { error: String(promptErr) })
+		throw promptErr
 	} finally {
 		state.isFailingOver = false
 	}
