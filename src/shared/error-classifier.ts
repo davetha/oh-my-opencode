@@ -29,6 +29,9 @@ const QUOTA_KEYWORDS = [
   "insufficient_quota",
   "resource_exhausted",
   "billing",
+  "payment method",
+  "no payment",
+  "creditserror",
 ]
 
 function isContextWindowText(text: string): boolean {
@@ -71,6 +74,9 @@ function extractStatus(err: unknown): number | undefined {
   const e = err as Record<string, unknown>
   const status = e.status ?? e.statusCode
   if (typeof status === "number") return status
+  const dataObj = e.data as Record<string, unknown> | undefined
+  const dataStatus = dataObj?.statusCode ?? dataObj?.status
+  if (typeof dataStatus === "number") return dataStatus
   return undefined
 }
 
@@ -101,6 +107,12 @@ export function classifyError(err: unknown): ErrorClassification {
     return { action: "skip", reason: "context_window" }
   }
 
+  // Check billing/quota text BEFORE status codes — a 401 "no payment method"
+  // is a billing error (should failover), not a true auth error (should skip)
+  if (combined && isQuotaText(combined)) {
+    return { action: "failover", reason: "quota_exhausted" }
+  }
+
   const status = extractStatus(err)
 
   if (status === 401 || status === 403) {
@@ -108,9 +120,6 @@ export function classifyError(err: unknown): ErrorClassification {
   }
 
   if (status === 429) {
-    if (combined && isQuotaText(combined)) {
-      return { action: "failover", reason: "quota_exhausted" }
-    }
     const retryAfterMs = extractRetryAfterMs(err) ?? 1000
     return { action: "retry", reason: "rate_limit", retryAfterMs }
   }
