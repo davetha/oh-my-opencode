@@ -18,13 +18,17 @@ export function createProviderFailoverHook(ctx: PluginInput) {
 
 	return {
 		registerSession(sessionID: string, models: FallbackModelEntry[]): void {
-			if (models.length > 1) {
+			if (models.length > 0) {
 				sessionConfigs.set(sessionID, { sessionID, models })
 			}
 		},
 
 		getActiveModelIndex(sessionID: string): number {
 			return sessionStates.get(sessionID)?.activeModelIndex ?? 0
+		},
+
+		getModels(sessionID: string): FallbackModelEntry[] | undefined {
+			return sessionConfigs.get(sessionID)?.models
 		},
 
 		event: async ({ event }: { event: { type: string; properties?: unknown } }): Promise<void> => {

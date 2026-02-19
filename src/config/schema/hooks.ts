@@ -48,6 +48,7 @@ export const HookNameSchema = z.enum([
   "write-existing-file-guard",
   "anthropic-effort",
   "hashline-read-enhancer",
+  "provider-failover",
 ])
 
 export type HookName = z.infer<typeof HookNameSchema>

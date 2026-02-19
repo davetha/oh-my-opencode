@@ -23,6 +23,7 @@ import {
   createNoSisyphusGptHook,
   createQuestionLabelTruncatorHook,
   createPreemptiveCompactionHook,
+  createProviderFailoverHook,
 } from "../../hooks"
 import { createAnthropicEffortHook } from "../../hooks/anthropic-effort"
 import {
@@ -39,6 +40,7 @@ export type SessionHooks = {
   sessionRecovery: ReturnType<typeof createSessionRecoveryHook> | null
   sessionNotification: ReturnType<typeof createSessionNotification> | null
   thinkMode: ReturnType<typeof createThinkModeHook> | null
+  providerFailover: ReturnType<typeof createProviderFailoverHook> | null
   anthropicContextWindowLimitRecovery: ReturnType<typeof createAnthropicContextWindowLimitRecoveryHook> | null
   autoUpdateChecker: ReturnType<typeof createAutoUpdateCheckerHook> | null
   agentUsageReminder: ReturnType<typeof createAgentUsageReminderHook> | null
@@ -98,6 +100,10 @@ export function createSessionHooks(args: {
 
   const thinkMode = isHookEnabled("think-mode")
     ? safeHook("think-mode", () => createThinkModeHook())
+    : null
+
+  const providerFailover = isHookEnabled("provider-failover")
+    ? safeHook("provider-failover", () => createProviderFailoverHook(ctx))
     : null
 
   const anthropicContextWindowLimitRecovery = isHookEnabled("anthropic-context-window-limit-recovery")
@@ -175,6 +181,7 @@ export function createSessionHooks(args: {
     sessionRecovery,
     sessionNotification,
     thinkMode,
+    providerFailover,
     anthropicContextWindowLimitRecovery,
     autoUpdateChecker,
     agentUsageReminder,

@@ -31,7 +31,25 @@ export function createPluginInterface(args: {
     tool: tools,
 
     "chat.params": async (input, output) => {
-      const handler = createChatParamsHandler({ anthropicEffort: hooks.anthropicEffort })
+      if (hooks.providerFailover && input && typeof input === "object") {
+        const inp = input as Record<string, unknown>
+        const sessionID = typeof inp.sessionID === "string" ? inp.sessionID : undefined
+        const agentName = typeof inp.agent === "string" ? inp.agent : undefined
+        if (sessionID && agentName && !hooks.providerFailover.getModels(sessionID)) {
+          const agentOverride = pluginConfig.agents?.[agentName as keyof typeof pluginConfig.agents]
+          const models = (agentOverride as { models?: unknown } | undefined)?.models
+          if (Array.isArray(models) && models.length > 0) {
+            hooks.providerFailover.registerSession(sessionID, models)
+          }
+        }
+      }
+      const handler = createChatParamsHandler({
+        anthropicEffort: hooks.anthropicEffort,
+        failoverHook: hooks.providerFailover ?? null,
+        sessionModels: hooks.providerFailover
+          ? { getModels: (sessionID) => hooks.providerFailover!.getModels(sessionID) }
+          : null,
+      })
       await handler(input, output)
     },
 
