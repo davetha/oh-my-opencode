@@ -5,6 +5,12 @@ import { fuzzyMatchModel } from "../../shared/model-availability"
 import { log } from "../../shared/logger"
 import type { AgentOverrideConfig } from "../types"
 
+const skippedModels: string[] = []
+
+export function getAndClearSkippedModels(): string[] {
+  return skippedModels.splice(0)
+}
+
 export function resolveModelFromOverride(
   override: AgentOverrideConfig | undefined,
   fallback?: string,
@@ -13,13 +19,17 @@ export function resolveModelFromOverride(
   if (!override) return fallback
   if (override.models && override.models.length > 0) {
     for (const entry of override.models) {
-      if (!providerHealthManager.isHealthy(entry.model)) continue
+      if (!providerHealthManager.isHealthy(entry.model)) {
+        skippedModels.push(entry.model)
+        continue
+      }
       if (availableModels && availableModels.size > 0) {
         const parts = entry.model.split("/")
         const providerHint = parts.length >= 2 ? [parts[0]] : undefined
         const match = fuzzyMatchModel(entry.model, availableModels, providerHint)
         if (!match) {
           log("[provider-failover] skipping unavailable model", { model: entry.model })
+          skippedModels.push(entry.model)
           continue
         }
       }

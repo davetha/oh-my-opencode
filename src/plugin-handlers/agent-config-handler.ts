@@ -17,7 +17,7 @@ import { reorderAgentsByPriority } from "./agent-priority-order";
 import { remapAgentKeysToDisplayNames } from "./agent-key-remapper";
 import { buildPrometheusAgentConfig } from "./prometheus-agent-config-builder";
 import { buildPlanDemoteConfig } from "./plan-model-inheritance";
-import { resolveModelFromOverride } from "../agents/builtin-agents/model-resolution";
+import { resolveModelFromOverride, getAndClearSkippedModels } from "../agents/builtin-agents/model-resolution";
 
 type AgentConfigRecord = Record<string, Record<string, unknown> | undefined> & {
   build?: Record<string, unknown>;
@@ -92,6 +92,21 @@ export async function applyAgentConfig(params: {
     disabledSkills,
     useTaskSystem,
   );
+
+  const modelsSkipped = getAndClearSkippedModels()
+  if (modelsSkipped.length > 0) {
+    const unique = [...new Set(modelsSkipped)]
+    params.ctx.client.tui
+      .showToast({
+        body: {
+          title: "Provider Failover",
+          message: `Skipped unavailable: ${unique.join(", ")}`,
+          variant: "warning" as const,
+          duration: 5000,
+        },
+      })
+      .catch(() => {})
+  }
 
   const includeClaudeAgents = params.pluginConfig.claude_code?.agents ?? true;
   const userAgents = includeClaudeAgents ? loadUserAgents() : {};
