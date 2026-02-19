@@ -1,4 +1,5 @@
 import type { AgentConfig } from "@opencode-ai/sdk"
+import type { FallbackModelEntry } from "../config/schema/fallback-model-entry"
 
 /**
  * Agent mode determines UI model selection behavior:
@@ -100,6 +101,7 @@ export type AgentName = BuiltinAgentName
 export type AgentOverrideConfig = Partial<AgentConfig> & {
   prompt_append?: string
   variant?: string
+  models?: FallbackModelEntry[]
 }
 
 export type AgentOverrides = Partial<Record<OverridableAgentName, AgentOverrideConfig>>

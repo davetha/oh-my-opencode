@@ -7,7 +7,7 @@ import { AGENT_MODEL_REQUIREMENTS, isModelAvailable } from "../../shared"
 import { buildAgent, isFactory } from "../agent-builder"
 import { applyOverrides } from "./agent-overrides"
 import { applyEnvironmentContext } from "./environment-context"
-import { applyModelResolution } from "./model-resolution"
+import { applyModelResolution, resolveModelFromOverride } from "./model-resolution"
 
 export function collectPendingBuiltinAgents(input: {
   agentSources: Record<BuiltinAgentName, import("../agent-builder").AgentSource>
@@ -61,11 +61,12 @@ export function collectPendingBuiltinAgents(input: {
       }
     }
 
+    const overrideModel = resolveModelFromOverride(override)
     const isPrimaryAgent = isFactory(source) && source.mode === "primary"
 
     const resolution = applyModelResolution({
-      uiSelectedModel: (isPrimaryAgent && !override?.model) ? uiSelectedModel : undefined,
-      userModel: override?.model,
+      uiSelectedModel: (isPrimaryAgent && !overrideModel) ? uiSelectedModel : undefined,
+      userModel: overrideModel,
       requirement,
       availableModels,
       systemDefaultModel,

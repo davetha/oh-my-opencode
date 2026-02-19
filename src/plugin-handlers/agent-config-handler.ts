@@ -17,6 +17,7 @@ import { reorderAgentsByPriority } from "./agent-priority-order";
 import { remapAgentKeysToDisplayNames } from "./agent-key-remapper";
 import { buildPrometheusAgentConfig } from "./prometheus-agent-config-builder";
 import { buildPlanDemoteConfig } from "./plan-model-inheritance";
+import { resolveModelFromOverride } from "../agents/builtin-agents/model-resolution";
 
 type AgentConfigRecord = Record<string, Record<string, unknown> | undefined> & {
   build?: Record<string, unknown>;
@@ -139,12 +140,21 @@ export async function applyAgentConfig(params: {
       const migratedBuildConfig = migrateAgentConfig(
         buildConfigWithoutName as Record<string, unknown>,
       );
-      const override = params.pluginConfig.agents?.["OpenCode-Builder"];
+      const builderOverride = params.pluginConfig.agents?.["OpenCode-Builder"];
       const base = {
         ...migratedBuildConfig,
         description: `${(configAgent?.build?.description as string) ?? "Build agent"} (OpenCode default)`,
       };
-      agentConfig["OpenCode-Builder"] = override ? { ...base, ...override } : base;
+      if (builderOverride) {
+        const resolvedModel = resolveModelFromOverride(builderOverride);
+        agentConfig["OpenCode-Builder"] = {
+          ...base,
+          ...builderOverride,
+          ...(resolvedModel ? { model: resolvedModel } : {}),
+        };
+      } else {
+        agentConfig["OpenCode-Builder"] = base;
+      }
     }
 
     if (plannerEnabled) {

@@ -1,4 +1,5 @@
 import type { CategoryConfig } from "../config/schema";
+import type { FallbackModelEntry } from "../config/schema/fallback-model-entry";
 import { PROMETHEUS_PERMISSION, PROMETHEUS_SYSTEM_PROMPT } from "../agents/prometheus";
 import { resolvePromptAppend } from "../agents/builtin-agents/resolve-file-uri";
 import { AGENT_MODEL_REQUIREMENTS } from "../shared/model-requirements";
@@ -7,11 +8,14 @@ import {
   readConnectedProvidersCache,
   resolveModelPipeline,
 } from "../shared";
+import { resolveActiveModel } from "../shared/failover-resolver";
+import { providerHealthManager } from "../plugin-state";
 import { resolveCategoryConfig } from "./category-config-resolver";
 
 type PrometheusOverride = Record<string, unknown> & {
   category?: string;
   model?: string;
+  models?: FallbackModelEntry[];
   variant?: string;
   reasoningEffort?: string;
   textVerbosity?: string;
@@ -38,10 +42,17 @@ export async function buildPrometheusAgentConfig(params: {
     connectedProviders: connectedProviders ?? undefined,
   });
 
+  let prometheusUserModel: string | undefined =
+    params.pluginPrometheusOverride?.model ?? categoryConfig?.model;
+  if (params.pluginPrometheusOverride?.models && params.pluginPrometheusOverride.models.length > 0) {
+    const entry = resolveActiveModel(params.pluginPrometheusOverride.models, providerHealthManager);
+    prometheusUserModel = entry?.model ?? prometheusUserModel;
+  }
+
   const modelResolution = resolveModelPipeline({
     intent: {
       uiSelectedModel: params.currentModel,
-      userModel: params.pluginPrometheusOverride?.model ?? categoryConfig?.model,
+      userModel: prometheusUserModel,
     },
     constraints: { availableModels },
     policy: {

@@ -5,7 +5,7 @@ import type { AvailableAgent, AvailableCategory, AvailableSkill } from "../dynam
 import { AGENT_MODEL_REQUIREMENTS, isAnyFallbackModelAvailable } from "../../shared"
 import { applyEnvironmentContext } from "./environment-context"
 import { applyOverrides } from "./agent-overrides"
-import { applyModelResolution, getFirstFallbackModel } from "./model-resolution"
+import { applyModelResolution, getFirstFallbackModel, resolveModelFromOverride } from "./model-resolution"
 import { createSisyphusAgent } from "../sisyphus"
 
 export function maybeCreateSisyphusConfig(input: {
@@ -49,15 +49,16 @@ export function maybeCreateSisyphusConfig(input: {
 
   if (disabledAgents.includes("sisyphus") || !meetsSisyphusAnyModelRequirement) return undefined
 
+  const sisyphusOverrideModel = resolveModelFromOverride(sisyphusOverride)
   let sisyphusResolution = applyModelResolution({
-    uiSelectedModel: sisyphusOverride?.model ? undefined : uiSelectedModel,
-    userModel: sisyphusOverride?.model,
+    uiSelectedModel: sisyphusOverrideModel ? undefined : uiSelectedModel,
+    userModel: sisyphusOverrideModel,
     requirement: sisyphusRequirement,
     availableModels,
     systemDefaultModel,
   })
 
-  if (isFirstRunNoCache && !sisyphusOverride?.model && !uiSelectedModel) {
+  if (isFirstRunNoCache && !sisyphusOverrideModel && !uiSelectedModel) {
     sisyphusResolution = getFirstFallbackModel(sisyphusRequirement)
   }
 

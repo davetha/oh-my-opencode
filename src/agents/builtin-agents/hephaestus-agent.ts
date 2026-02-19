@@ -6,7 +6,7 @@ import { AGENT_MODEL_REQUIREMENTS, isAnyProviderConnected } from "../../shared"
 import { createHephaestusAgent } from "../hephaestus"
 import { createEnvContext } from "../env-context"
 import { applyCategoryOverride, mergeAgentConfig } from "./agent-overrides"
-import { applyModelResolution, getFirstFallbackModel } from "./model-resolution"
+import { applyModelResolution, getFirstFallbackModel, resolveModelFromOverride } from "./model-resolution"
 
 export function maybeCreateHephaestusConfig(input: {
   disabledAgents: string[]
@@ -49,14 +49,15 @@ export function maybeCreateHephaestusConfig(input: {
 
   if (!hasRequiredProvider) return undefined
 
+  const hephaestusOverrideModel = resolveModelFromOverride(hephaestusOverride)
   let hephaestusResolution = applyModelResolution({
-    userModel: hephaestusOverride?.model,
+    userModel: hephaestusOverrideModel,
     requirement: hephaestusRequirement,
     availableModels,
     systemDefaultModel,
   })
 
-  if (isFirstRunNoCache && !hephaestusOverride?.model) {
+  if (isFirstRunNoCache && !hephaestusOverrideModel) {
     hephaestusResolution = getFirstFallbackModel(hephaestusRequirement)
   }
 
