@@ -146,6 +146,11 @@ export function createEventHandler(args: {
       const sessionID = props?.sessionID as string | undefined
       const error = props?.error
 
+      if (sessionID && hooks.providerFailover) {
+        const failedOver = await hooks.providerFailover.handleFailover(sessionID, error, ctx)
+        if (failedOver) return
+      }
+
       if (hooks.sessionRecovery?.isRecoverableError(error)) {
         const messageInfo = {
           id: props?.messageID as string | undefined,

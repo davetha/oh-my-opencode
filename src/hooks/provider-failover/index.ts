@@ -52,6 +52,37 @@ export function createProviderFailoverHook(ctx: PluginInput, pluginConfig: OhMyO
 			return sessionConfigs.get(sessionID)?.models
 		},
 
+		async handleFailover(sessionID: string, error: unknown, eventCtx: { client: typeof ctx.client; directory?: string }): Promise<boolean> {
+			ensureRegistered(sessionID)
+
+			const config = sessionConfigs.get(sessionID)
+			if (!config || config.models.length <= 1) return false
+
+			const state = getOrCreateState(sessionID)
+			const result = await executeFailover(error, config, state, eventCtx.client)
+			if (!result.didFailover) return false
+
+			log("[provider-failover] failover succeeded, sending sync prompt", {
+				sessionID,
+				newModel: result.newModel,
+			})
+
+			await eventCtx.client.session.abort({ path: { id: sessionID } }).catch(() => {})
+			await eventCtx.client.session
+				.prompt({
+					path: { id: sessionID },
+					body: {
+						parts: [{ type: "text", text: "continue" }],
+						...(result.newModel ? { model: result.newModel } : {}),
+						...(result.newVariant ? { variant: result.newVariant } : {}),
+					},
+					query: eventCtx.directory ? { directory: eventCtx.directory } : undefined,
+				})
+				.catch(() => {})
+
+			return true
+		},
+
 		event: async ({ event }: { event: { type: string; properties?: unknown } }): Promise<void> => {
 			const props = event.properties as Record<string, unknown> | undefined
 
@@ -63,23 +94,6 @@ export function createProviderFailoverHook(ctx: PluginInput, pluginConfig: OhMyO
 				}
 				return
 			}
-
-			if (event.type !== "session.error") return
-
-			const sessionID = props?.sessionID as string | undefined
-			if (!sessionID) return
-
-			ensureRegistered(sessionID)
-
-			const config = sessionConfigs.get(sessionID)
-			if (!config || config.models.length <= 1) {
-				log("[provider-failover] no failover config for session", { sessionID, hasConfig: !!config })
-				return
-			}
-
-			log("[provider-failover] handling session.error", { sessionID, models: config.models.map(m => m.model) })
-			const state = getOrCreateState(sessionID)
-			await executeFailover(props?.error, config, state, ctx.client)
 		},
 	}
 }

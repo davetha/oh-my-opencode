@@ -57,104 +57,66 @@ function showExhaustedToast(client: OpencodeClient): void {
 		.catch(() => {})
 }
 
-export async function executeFailover(
+export type FailoverResult = {
+	didFailover: boolean
+	newModel?: { providerID: string; modelID: string }
+	newVariant?: string
+}
+
+export function executeFailover(
 	error: unknown,
 	config: FailoverConfig,
 	state: FailoverSessionState,
 	client: OpencodeClient,
-): Promise<boolean> {
+): FailoverResult {
 	if (state.isFailingOver) {
 		log("[provider-failover] skipping — already failing over")
-		return false
+		return { didFailover: false }
 	}
 
 	const classification = classifyError(error)
 	log("[provider-failover] classified error", { action: classification.action, reason: (classification as { reason?: string }).reason })
 
-	if (classification.action === "skip") return false
+	if (classification.action === "skip") return { didFailover: false }
 
 	if (classification.action === "retry") {
-		if (state.retryCount >= MAX_RETRIES_PER_PROVIDER) {
-			const currentModel = config.models[state.activeModelIndex]?.model
-			if (currentModel) providerHealthManager.markUnhealthy(currentModel, "rate_limit_max_retries")
-		} else {
+		if (state.retryCount < MAX_RETRIES_PER_PROVIDER) {
 			state.retryCount++
 			const currentEntry = config.models[state.activeModelIndex]
-			if (!currentEntry) return false
-
+			if (!currentEntry) return { didFailover: false }
 			showRetryToast(client, currentEntry.model, state.retryCount)
-
-			await client.session.abort({ path: { id: config.sessionID } }).catch(() => {})
-
-			const delayMs = classification.retryAfterMs ?? 1000
-			await new Promise((resolve) => setTimeout(resolve, delayMs))
-
 			const { providerID, modelID } = parseModelString(currentEntry.model)
-			state.isFailingOver = true
-			try {
-				await client.session.promptAsync({
-					path: { id: config.sessionID },
-					body: {
-						model: { providerID, modelID },
-						...(currentEntry.variant ? { variant: currentEntry.variant } : {}),
-						parts: [{ type: "text" as const, text: "[retrying after rate limit]" }],
-					},
-				})
-			} finally {
-				state.isFailingOver = false
-			}
-			return true
+			return { didFailover: true, newModel: { providerID, modelID }, newVariant: currentEntry.variant }
 		}
+		const currentModel = config.models[state.activeModelIndex]?.model
+		if (currentModel) providerHealthManager.markUnhealthy(currentModel, "rate_limit_max_retries")
 	}
 
 	const fromModel = config.models[state.activeModelIndex]?.model ?? "unknown"
 	log("[provider-failover] current model", { fromModel, activeIndex: state.activeModelIndex })
 
-	if (classification.action === "failover") {
-		const currentModel = config.models[state.activeModelIndex]?.model
-		if (currentModel) {
-			providerHealthManager.markUnhealthy(currentModel, "quota_exhausted")
-			log("[provider-failover] marked unhealthy", { model: currentModel })
-		}
+	const currentModel = config.models[state.activeModelIndex]?.model
+	if (currentModel) {
+		providerHealthManager.markUnhealthy(currentModel, classification.action === "failover" ? "quota_exhausted" : "provider_error")
+		log("[provider-failover] marked unhealthy", { model: currentModel })
 	}
 
-	const currentModel = config.models[state.activeModelIndex]?.model ?? ""
-	const nextEntry = getFailoverTarget(currentModel, config.models, providerHealthManager)
+	const nextEntry = getFailoverTarget(currentModel ?? "", config.models, providerHealthManager)
 	log("[provider-failover] next target", { nextModel: nextEntry?.model ?? "NONE" })
 
 	if (!nextEntry) {
 		showExhaustedToast(client)
-		return false
+		return { didFailover: false }
 	}
 
 	const nextIndex = config.models.findIndex((e) => e.model === nextEntry.model)
 	state.activeModelIndex = nextIndex
 	state.retryCount = 0
 
-	const reason = classification.action === "failover" ? "quota exhausted" : "rate limit exceeded"
+	const reason = classification.action === "failover" ? "quota exhausted" : "provider error"
 	showFailoverToast(client, fromModel, nextEntry.model, reason)
 
 	const { providerID, modelID } = parseModelString(nextEntry.model)
-	log("[provider-failover] aborting current session before failover", { sessionID: config.sessionID })
-	await client.session.abort({ path: { id: config.sessionID } }).catch(() => {})
-
-	log("[provider-failover] prompting with next model", { providerID, modelID, sessionID: config.sessionID })
-	state.isFailingOver = true
-	try {
-		await client.session.promptAsync({
-			path: { id: config.sessionID },
-			body: {
-				model: { providerID, modelID },
-				...(nextEntry.variant ? { variant: nextEntry.variant } : {}),
-				parts: [{ type: "text" as const, text: "[provider failover - retrying with next model]" }],
-			},
-		})
-		log("[provider-failover] promptAsync succeeded")
-	} catch (promptErr) {
-		log("[provider-failover] promptAsync FAILED", { error: String(promptErr) })
-		throw promptErr
-	} finally {
-		state.isFailingOver = false
-	}
-	return true
+	log("[provider-failover] resolved failover", { providerID, modelID })
+	return { didFailover: true, newModel: { providerID, modelID }, newVariant: nextEntry.variant }
 }
