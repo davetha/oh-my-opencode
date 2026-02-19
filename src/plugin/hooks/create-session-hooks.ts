@@ -103,7 +103,7 @@ export function createSessionHooks(args: {
     : null
 
   const providerFailover = isHookEnabled("provider-failover")
-    ? safeHook("provider-failover", () => createProviderFailoverHook(ctx))
+    ? safeHook("provider-failover", () => createProviderFailoverHook(ctx, pluginConfig))
     : null
 
   const anthropicContextWindowLimitRecovery = isHookEnabled("anthropic-context-window-limit-recovery")
