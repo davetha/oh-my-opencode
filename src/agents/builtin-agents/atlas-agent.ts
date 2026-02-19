@@ -38,7 +38,7 @@ export function maybeCreateAtlasConfig(input: {
   const orchestratorOverride = agentOverrides["atlas"]
   const atlasRequirement = AGENT_MODEL_REQUIREMENTS["atlas"]
 
-  const atlasOverrideModel = resolveModelFromOverride(orchestratorOverride)
+  const atlasOverrideModel = resolveModelFromOverride(orchestratorOverride, undefined, availableModels)
   const atlasResolution = applyModelResolution({
     uiSelectedModel: atlasOverrideModel ? undefined : uiSelectedModel,
     userModel: atlasOverrideModel,

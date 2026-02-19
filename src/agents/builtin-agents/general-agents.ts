@@ -61,7 +61,7 @@ export function collectPendingBuiltinAgents(input: {
       }
     }
 
-    const overrideModel = resolveModelFromOverride(override)
+    const overrideModel = resolveModelFromOverride(override, undefined, availableModels)
     const isPrimaryAgent = isFactory(source) && source.mode === "primary"
 
     const resolution = applyModelResolution({

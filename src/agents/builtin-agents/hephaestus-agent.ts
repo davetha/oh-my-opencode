@@ -49,7 +49,7 @@ export function maybeCreateHephaestusConfig(input: {
 
   if (!hasRequiredProvider) return undefined
 
-  const hephaestusOverrideModel = resolveModelFromOverride(hephaestusOverride)
+  const hephaestusOverrideModel = resolveModelFromOverride(hephaestusOverride, undefined, availableModels)
   let hephaestusResolution = applyModelResolution({
     userModel: hephaestusOverrideModel,
     requirement: hephaestusRequirement,

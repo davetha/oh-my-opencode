@@ -1,21 +1,35 @@
 import { resolveModelPipeline } from "../../shared"
 import { resolveActiveModel } from "../../shared/failover-resolver"
 import { providerHealthManager } from "../../plugin-state"
+import { fuzzyMatchModel } from "../../shared/model-availability"
+import { log } from "../../shared/logger"
 import type { AgentOverrideConfig } from "../types"
 
-/**
- * Resolves the effective model string from an agent override config.
- * When `models` array is present, uses the first healthy model from the array.
- * Falls back to `override.model`, then to the provided `fallback`.
- */
 export function resolveModelFromOverride(
   override: AgentOverrideConfig | undefined,
   fallback?: string,
+  availableModels?: Set<string>,
 ): string | undefined {
   if (!override) return fallback
   if (override.models && override.models.length > 0) {
-    const entry = resolveActiveModel(override.models, providerHealthManager)
-    return entry?.model ?? override.model ?? fallback
+    for (const entry of override.models) {
+      if (!providerHealthManager.isHealthy(entry.model)) continue
+      if (availableModels && availableModels.size > 0) {
+        const parts = entry.model.split("/")
+        const providerHint = parts.length >= 2 ? [parts[0]] : undefined
+        const match = fuzzyMatchModel(entry.model, availableModels, providerHint)
+        if (!match) {
+          log("[provider-failover] skipping unavailable model", { model: entry.model })
+          continue
+        }
+      }
+      log("[provider-failover] resolved from models array", { model: entry.model })
+      return entry.model
+    }
+    log("[provider-failover] no available model in models array, falling through", {
+      models: override.models.map(e => e.model),
+    })
+    return override.model ?? fallback
   }
   return override.model ?? fallback
 }

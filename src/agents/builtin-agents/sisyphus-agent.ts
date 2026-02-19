@@ -49,7 +49,7 @@ export function maybeCreateSisyphusConfig(input: {
 
   if (disabledAgents.includes("sisyphus") || !meetsSisyphusAnyModelRequirement) return undefined
 
-  const sisyphusOverrideModel = resolveModelFromOverride(sisyphusOverride)
+  const sisyphusOverrideModel = resolveModelFromOverride(sisyphusOverride, undefined, availableModels)
   let sisyphusResolution = applyModelResolution({
     uiSelectedModel: sisyphusOverrideModel ? undefined : uiSelectedModel,
     userModel: sisyphusOverrideModel,
